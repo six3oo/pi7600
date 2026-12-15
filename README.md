@@ -9,7 +9,7 @@ This repo is intended to be used as a submodule, and as such has been intentiona
 
 ## Features
 
-- **GPS Data**: Parse `AT+CGNSINF` into a clean JSON payload.
+- **GPS Data**: Query `AT+CGPSINFO` and return the raw GNSS response string.
 - **REST API**: Minimal FastAPI app exposing `GET /gps`.
 
 ## Table of Contents
@@ -21,11 +21,24 @@ This repo is intended to be used as a submodule, and as such has been intentiona
   - [Health `GET /health`](#health-health)
 - [Environment](#environment)
 - [Resources](#resources)
+- [Contributing](#contributing)
 - [License](#license)
 
 ## Installation
 
-- Python deps are defined in requirements.txt.
+- This repo depends on git submodules (the vendored `pi7600/` driver, which itself has its own nested submodule). After cloning, initialize them:
+
+  ```bash
+  git submodule update --init --recursive
+  ```
+
+- Python deps are defined in requirements.txt. Either install them directly:
+
+  ```bash
+  pip install -r requirements.txt
+  ```
+
+  or use `./setup.sh`, which creates a `pi7600-venv` virtualenv (as root) and installs requirements.txt into it.
 
 ## Usage
 
@@ -50,34 +63,32 @@ The API queries the SIM7600 over its AT-command serial port (commonly `/dev/ttyU
 ### GPS `/gps`
 
 - **Method**: `GET`
-- **Description**: Queries `AT+CGNSINF` and returns parsed GNSS data.
+- **Description**: Queries `AT+CGPSINFO` (opening a GPS session first if one isn't already running) and returns the raw response string. The response is *not* parsed into separate lat/lon/altitude fields — it's the SIM7600's raw `+CGPSINFO: <lat>,<N/S>,<lon>,<E/W>,<date>,<UTC time>,<alt>,<speed>,<course>` line.
+- **Query params**: `retries` (int, 1-30, default 10) — how many `AT+CGPSINFO` attempts to make before giving up.
 
 Example:
 
 ```bash
-curl http://localhost:8001/gps
+curl "http://localhost:8001/gps?retries=10"
 ```
 
-Example response (fields may be `null` when there is no fix):
+Example response when a fix is available:
 
 ```json
 {
-  "ok": true,
-  "fix": false,
-  "lat": null,
-  "lon": null,
-  "altitude_m": null,
-  "speed_kmh": null,
-  "heading_deg": null,
-  "utc_time": null,
-  "satellites_in_view": null,
-  "satellites_used": null,
-  "run_status": 1,
-  "fix_status": 0,
-  "raw": "+CGNSINF: ...\nOK",
-  "port": "/dev/ttyUSB2"
+  "raw": "+CGPSINFO: 3113.343286,N,12121.234064,E,250311,072809.0,44.1,0.0,0"
 }
 ```
+
+Example response when the GPS session is active but no signal has been acquired yet:
+
+```json
+{
+  "raw": "GPS is active but no signal was found"
+}
+```
+
+If the GPS session can't be opened or no answer is received after `retries` attempts, the endpoint returns an HTTP `502` with an error `detail` instead of a `200` response.
 
 ### Health `/health`
 
@@ -87,13 +98,12 @@ curl http://localhost:8001/health
 
 ## Environment
 
-- `SIM7600_PORT`: Serial device path. If unset, the code auto-detects `/dev/ttyUSB*` and prefers common SIM7600 ports.
-- `SIM7600_BAUD`: Baud rate (default `115200`).
+The vendored `pi7600` submodule hardcodes its serial device and baud rate (see `pi7600/pi7600/Globals.py`: `COM`, `BAUDRATE`) rather than accepting them as constructor arguments or environment variables. There are currently no `SIM7600_PORT`/`SIM7600_BAUD` overrides — if your hardware is wired to a different serial device, change `Globals.py` directly.
 
 Example:
 
 ```bash
-SIM7600_PORT=/dev/ttyUSB2 SIM7600_BAUD=115200 uvicorn main:app --host 0.0.0.0 --port 8001
+uvicorn main:app --host 0.0.0.0 --port 8001
 ```
 
 ## Resources
