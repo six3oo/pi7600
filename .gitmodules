@@ -1,4 +1,4 @@
 [submodule "pi7600"]
 	path = pi7600
-	url = https://github.com/six3oo/pi7600-gps
-	branch = pi7600-server
+	url = https://github.com/six3oo/pi7600-server
+	branch = master
